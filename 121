@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+body{
+    margin:0;
+    background:transparent;
+    overflow:hidden;
+}
+#overlay{
+    position:fixed;
+    bottom:20px;
+    left:0;
+    width:100%;
+    text-align:center;
+    font-family:Arial,Helvetica,sans-serif;
+    font-size:28px;
+    font-weight:700;
+    color:#fff;
+    text-shadow:2px 2px 6px #000;
+    white-space:nowrap;
+}
+</style>
+</head>
+<body>
+
+<div id="overlay">
+📍 Locating... &nbsp;|&nbsp; 🌡️ --°F / --°C &nbsp;|&nbsp; 🚶 0.0 mi walked
+</div>
+
+<script>
+let startLat = null;
+let startLon = null;
+
+function distance(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const dLat = (lat2-lat1) * Math.PI/180;
+  const dLon = (lon2-lon1) * Math.PI/180;
+  const a =
+    Math.sin(dLat/2) * Math.sin(dLat/2) +
+    Math.cos(lat1*Math.PI/180) *
+    Math.cos(lat2*Math.PI/180) *
+    Math.sin(dLon/2) * Math.sin(dLon/2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function update(pos){
+    const lat = pos.coords.latitude;
+    const lon = pos.coords.longitude;
+
+    if(startLat === null){
+        startLat = lat;
+        startLon = lon;
+    }
+
+    const miles = (distance(startLat,startLon,lat,lon)/1609.34).toFixed(1);
+
+    Promise.all([
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`),
+        fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m&temperature_unit=fahrenheit`)
+    ])
+    .then(async([loc,temp])=>{
+        const l = await loc.json();
+        const t = await temp.json();
+
+        const a = l.address;
+        const road = a.road || "";
+        const area = a.suburb || a.neighbourhood || "";
+        const city = a.city || a.town || "New York";
+
+        const f = Math.round(t.current.temperature_2m);
+        const c = Math.round((f-32)*5/9);
+
+        document.getElementById("overlay").innerHTML =
+            `📍 ${road} • ${area} • ${city} | 🌡️ ${f}°F / ${c}°C | 🚶 ${miles} mi walked`;
+    });
+}
+
+navigator.geolocation.watchPosition(update);
+</script>
+
+</body>
+</html>
